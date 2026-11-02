@@ -129,10 +129,12 @@ static int apml_rmi_clear_alert_status(struct apml_sbrmi_device *rmi,
 	int ret;
 
 	mutex_lock(&rmi->lock);
-	ret = regmap_write(rmi->regmap, RAS_STATUS_REG, status);
-	if (ret) {
-		dev_warn(dev, "Failed to clear RAS status register (device: 0x%x): %d\n",
-			 addr, ret);
+	if (status) {
+		ret = regmap_write(rmi->regmap, RAS_STATUS_REG, status);
+		if (ret) {
+			dev_warn(dev, "Failed to clear RAS status register (device: 0x%x): %d\n",
+				 addr, ret);
+		}
 	}
 
 	ret = regmap_write(rmi->regmap, RMI_STATUS_REG, RAS_ALERT_ASYNC);
@@ -183,7 +185,8 @@ static int handle_rmi_device_alert(struct apml_device_node *device_node, struct 
 out:
 	/*
 	 * Clear latched RAS status before any slow uevent work so ALERT_L can
-	 * deassert promptly.
+	 * deassert promptly. regmap_read errors, PMFW-ready, and
+	 * identity failures only ack; validated alerts send uevent after ack.
 	 */
 	err = apml_rmi_clear_alert_status(device_node->rmi_dev, dev, status,
 					  device_node->rmi_dev->dev_static_addr);
