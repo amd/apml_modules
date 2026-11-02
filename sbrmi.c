@@ -711,6 +711,16 @@ static int sbrmi_i2c_probe(struct i2c_client *client)
 
 	rmi_dev->dev_static_addr = client->addr;
 
+	/*
+	 * configure_regmap() derives 1-byte vs 2-byte register addressing from the
+	 * SBRMI revision, then initializes the regmap. If the host is off the APML
+	 * target may be unreachable; the first
+	 * successful hwmon or misc transaction calls configure_regmap() again.
+	 */
+	ret = configure_regmap(rmi_dev);
+	if (ret)
+		dev_warn(dev, "regmap configuration failed with return value: %d\n", ret);
+
 	ret = sbrmi_init_dimm_config(dev, rmi_dev);
 	if (ret)
 		return ret;
@@ -837,9 +847,9 @@ static int init_rmi_regmap(struct apml_sbrmi_device *rmi_dev, u32 size, u32 rev)
 }
 
 /*
- * configure_regmap call should happen in probe, however if the server is power off,
- * regmap configuration may fail and hence driver probe will fail.
- * configure the regmap in hwmon/ioctl
+ * Read SBRMI revision to select 1-byte or 2-byte register addressing, then attach
+ * the regmap. Used at probe and retried from hwmon/misc when rmi_dev->regmap
+ * is still NULL after an earlier failure (e.g. host powered off).
  */
 static int configure_regmap(struct apml_sbrmi_device *rmi_dev)
 {
@@ -897,6 +907,16 @@ static int sbrmi_i3c_probe(struct i3c_device *i3cdev)
 		rmi_dev->dev_static_addr = i3cdev->desc->info.dyn_addr;
 	else
 		rmi_dev->dev_static_addr = i3cdev->desc->info.static_addr;
+
+	/*
+	 * configure_regmap() derives 1-byte vs 2-byte register addressing from the
+	 * SBRMI revision, then initializes the regmap. If the host is off the APML
+	 * target may be unreachable; the first
+	 * successful hwmon or misc transaction calls configure_regmap() again.
+	 */
+	ret = configure_regmap(rmi_dev);
+	if (ret)
+		dev_warn(dev, "regmap configuration failed with return value: %d\n", ret);
 
 	ret = sbrmi_init_dimm_config(dev, rmi_dev);
 	if (ret)
