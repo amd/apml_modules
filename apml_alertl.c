@@ -118,29 +118,32 @@ static int apml_alertl_get_device_identity(struct i2c_client *client,
 /*
  * apml_rmi_clear_alert_status - acknowledge a latched RAS alert in hardware
  *
- * Run promptly after any non-zero RAS_STATUS_REG read, before slow work such
- * as uevent allocation, so ALERT_L can deassert and the falling-edge ONESHOT
- * IRQ can see subsequent alerts. @addr is used for warning messages only.
+ * Write @status to RAS_STATUS_REG (set bits clear their latched alert state) and
+ * write 1 to SBRMI::Status bit 3 to deassert ALERT_L. @addr is for warnings only.
  */
 static int apml_rmi_clear_alert_status(struct apml_sbrmi_device *rmi,
 				       struct device *dev, unsigned int status,
 				       u8 addr)
 {
-	int ret;
+	int ret = 0;
+	int err;
 
 	mutex_lock(&rmi->lock);
 	if (status) {
-		ret = regmap_write(rmi->regmap, RAS_STATUS_REG, status);
-		if (ret) {
+		err = regmap_write(rmi->regmap, RAS_STATUS_REG, status);
+		if (err) {
 			dev_warn(dev, "Failed to clear RAS status register (device: 0x%x): %d\n",
-				 addr, ret);
+				 addr, err);
+			ret = err;
 		}
 	}
 
-	ret = regmap_write(rmi->regmap, RMI_STATUS_REG, RAS_ALERT_ASYNC);
-	if (ret) {
+	err = regmap_write(rmi->regmap, RMI_STATUS_REG, RAS_ALERT_ASYNC);
+	if (err) {
 		dev_warn(dev, "Failed to clear RMI status register (device: 0x%x): %d\n",
-			 addr, ret);
+			 addr, err);
+		if (!ret)
+			ret = err;
 	}
 	mutex_unlock(&rmi->lock);
 
