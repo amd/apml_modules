@@ -148,9 +148,10 @@ static int apml_rmi_clear_alert_status(struct apml_sbrmi_device *rmi,
 static int handle_rmi_device_alert(struct apml_device_node *device_node, struct device *dev)
 {
 	unsigned int status = 0;
-	int ret, bus_num, clear = 0;
+	int ret = 0, bus_num, err;
 	u8 addr = 0;
 	u64 pid;
+	bool uevent = false;
 
 	if (!device_node->rmi_dev || !device_node->rmi_dev->regmap) {
 		dev_warn(dev, "Invalid RMI device found\n");
@@ -162,44 +163,42 @@ static int handle_rmi_device_alert(struct apml_device_node *device_node, struct 
 	/* Read RAS Status register */
 	ret = regmap_read(device_node->rmi_dev->regmap, RAS_STATUS_REG, &status);
 	mutex_unlock(&device_node->rmi_dev->lock);
-	if (ret)
-		return ret;
-
-	if (!status) {
-		/* No alert status - normal condition */
-		return 0;
-	}
+	if (ret || !status)
+		goto out;
 
 	ret = apml_alertl_get_device_identity(device_node->rmi_dev->client,
 					      device_node->rmi_dev->i3cdev,
 					      device_node->rmi_dev->dev_static_addr,
 					      &addr, &bus_num, &pid);
-	if (ret) {
-		dev_warn(dev, "RAS alert with invalid device identity (%d)\n",
+	if (ret || !addr) {
+		dev_warn(dev, "RAS alert with invalid device identity or no assigned address (%d)\n",
 			 ret);
-		goto out;
-	}
-
-	if (!addr) {
-		dev_warn(dev, "RAS alert with no assigned address\n");
 		ret = -EINVAL;
 		goto out;
 	}
 
+	/* Set uevent to notify userspace (do not set uevent on error paths). */
+	uevent = true;
+
+out:
 	/*
 	 * Clear latched RAS status before any slow uevent work so ALERT_L can
 	 * deassert promptly.
 	 */
-	clear = apml_rmi_clear_alert_status(device_node->rmi_dev, dev, status, addr);
+	err = apml_rmi_clear_alert_status(device_node->rmi_dev, dev, status,
+					  device_node->rmi_dev->dev_static_addr);
+	if (err && !ret)
+		ret = err;
 
-	ret = send_uevent(addr, bus_num, status, pid, dev);
-	if (ret) {
-		dev_info(dev, "Failed to send uevent for RAS alert (device: 0x%x, err: %d)\n",
-			 addr, ret);
+	if (uevent) {
+		err = send_uevent(addr, bus_num, status, pid, dev);
+		if (err) {
+			dev_info(dev, "Failed to send uevent for RAS alert (device: 0x%x, err: %d)\n",
+				 addr, err);
+		}
 	}
 
-out:
-	return clear ? clear : ret;
+	return ret;
 }
 
 /* Handle TSI device alerts */
