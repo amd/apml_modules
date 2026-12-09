@@ -152,28 +152,28 @@ static int apml_rmi_clear_alert_status(struct apml_sbrmi_device *rmi,
 
 static int handle_rmi_device_alert(struct apml_device_node *device_node, struct device *dev)
 {
+	struct apml_sbrmi_device *rmi = device_node->rmi_dev;
 	unsigned int status = 0;
 	int ret = 0, bus_num, err;
 	u8 addr = 0;
 	u64 pid;
 	bool uevent = false;
 
-	if (!device_node->rmi_dev || !device_node->rmi_dev->regmap) {
+	if (!rmi || !rmi->regmap) {
 		dev_warn(dev, "Invalid RMI device found\n");
 		return -EINVAL;
 	}
 
 	/* Protects individual device state and regmap transactions */
-	mutex_lock(&device_node->rmi_dev->lock);
+	mutex_lock(&rmi->lock);
 	/* Read RAS Status register */
 	ret = regmap_read(device_node->rmi_dev->regmap, RAS_STATUS_REG, &status);
 	mutex_unlock(&device_node->rmi_dev->lock);
 	if (ret || !status)
 		goto out;
 
-	ret = apml_alertl_get_device_identity(device_node->rmi_dev->client,
-					      device_node->rmi_dev->i3cdev,
-					      device_node->rmi_dev->dev_static_addr,
+	ret = apml_alertl_get_device_identity(rmi->client, rmi->i3cdev,
+					      rmi->dev_static_addr,
 					      &addr, &bus_num, &pid);
 	if (ret || !addr) {
 		dev_warn(dev, "RAS alert with invalid device identity or no assigned address (%d)\n",
@@ -191,8 +191,7 @@ out:
 	 * deassert promptly. regmap_read errors, PMFW-ready, and
 	 * identity failures only ack; validated alerts send uevent after ack.
 	 */
-	err = apml_rmi_clear_alert_status(device_node->rmi_dev, dev, status,
-					  device_node->rmi_dev->dev_static_addr);
+	err = apml_rmi_clear_alert_status(rmi, dev, status, rmi->dev_static_addr);
 	if (err && !ret)
 		ret = err;
 
