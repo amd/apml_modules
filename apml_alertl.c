@@ -28,6 +28,13 @@
 #define RMI_STATUS_REG		0x2
 
 /*
+ * SBRMI::Status Alert_L async status (bit 3): set when ALERT_L is asserted for
+ * RAS/fatal events read from RAS status (0x4C). Write-1-to-clear here so
+ * ALERT_L deasserts.
+ */
+#define RAS_ALERT_ASYNC		BIT(3)
+
+/*
  * SB-TSI status (0x02): read-only, volatile.
  * TempHighAlert (bit 4) / TempLowAlert (bit 3) set on threshold crossings for
  * the required consecutive samples. Latched mode: cleared on read; comparator
@@ -35,12 +42,6 @@
  * consecutive samples.
  */
 #define TSI_STATUS_REG		0x02
-/*
- * SBRMI::Status Alert_L async status (bit 3): set when ALERT_L is asserted for
- * RAS/fatal events read from RAS status (0x4C). Write-1-to-clear here so
- * ALERT_L deasserts.
- */
-#define RAS_ALERT_ASYNC		BIT(3)
 #define TSI_STATUS_SHIFT	24
 
 #define ENVP_SRC_INDX		0
